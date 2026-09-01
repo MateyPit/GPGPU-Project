@@ -106,6 +106,13 @@ custom_add_executable(${target_name}
     ${GFXF_HEADERS_PRIVATE}
 )
 
+if (MSVC)
+    target_compile_options(${target_name} PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:/Zc:preprocessor>
+        $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>
+    )
+endif()
+
 
 # Detect architecture
 if (CMAKE_SIZEOF_VOID_P EQUAL 8)
