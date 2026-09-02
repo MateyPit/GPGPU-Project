@@ -61,11 +61,10 @@ void PhysicsEngine::Update(float deltaTime) {
 }
 
 void PhysicsEngine::ApplyGravity(float deltaTime) {
-  // TODO
-    (void)deltaTime;
 
     for (auto& object : m_objects) {
         if (!object.isStatic) {
+            // G = m * g
             const glm::vec3 gravityForce = m_gravity * object.mass;
             object.ApplyForce(gravityForce);
         }
@@ -73,25 +72,28 @@ void PhysicsEngine::ApplyGravity(float deltaTime) {
 }
 
 void PhysicsEngine::BroadPhase() {  
-  // TODO
+
+    // Sort and sweep
+
     m_potentialCollisionPairs.clear();
 
     struct Marker {
-        float x;
-        size_t index;
-        int type;
+        float x; // position
+        size_t index; // object index
+        int type; // 0 - start, 1 - end
     };
 
     size_t n = m_objects.size();
-
     std::vector<Marker> markers;
 
+    // Add all markers to vector
     for (size_t index = 0; index < n; ++index) {
         auto& vol = m_objects[index].boundingVolume;
         markers.push_back({vol.center.x - vol.sizes.x, index, 0});
         markers.push_back({vol.center.x + vol.sizes.x, index, 1});
     }
 
+    // Sort markers
     std::sort(markers.begin(), markers.end(), [](const Marker& m1, const Marker& m2) {
         if (m1.x != m2.x) { return m1.x < m2.x; }
         return m1.type == 0 && m2.type == 1;
@@ -100,23 +102,23 @@ void PhysicsEngine::BroadPhase() {
     std::vector<size_t> activeObjects;
 
     for (const auto& marker : markers) {
-
         if (marker.type == 0) {
-
+            // Start marker
             const size_t crt = marker.index;
-
+            // Can collide with all active objects
             for (const size_t obj : activeObjects) {
+                // Add to potential collisions
                 m_potentialCollisionPairs.push_back({obj, crt});
             }
             activeObjects.push_back(crt);
 
         }
         else {
+            // End marker
             const size_t crt = marker.index;
-
-           
+            // Find corresponding object for marker
             auto it = std::find(activeObjects.begin(), activeObjects.end(), crt);
-
+            // Delete from active objects
             if (it != activeObjects.end()) {
                 activeObjects.erase(it);
             }
@@ -124,37 +126,33 @@ void PhysicsEngine::BroadPhase() {
     }
 }
 
-
-std::vector<std::pair<size_t, size_t>>
-PhysicsEngine::GetPotentialCollisionPairs() {
-  // TODO
-  return m_potentialCollisionPairs;
+std::vector<std::pair<size_t, size_t>> PhysicsEngine::GetPotentialCollisionPairs() {
+    return m_potentialCollisionPairs;
 }
 
 void PhysicsEngine::NarrowPhase() {
-  // TODO
+    // Iterate through potential collisions
     for (const auto& [boxA, boxB] : m_potentialCollisionPairs) {
-
+        // Detect collision
         CollisionInfo collision = DetectCollision(boxA, boxB);
-
+        // If valid collision, resolve it
         if (collision.isValid) {
             m_stats.detectedCollisions++;
-
             ResolveCollision(boxA, boxB, collision);
         }
     }
 }
 
 CollisionInfo PhysicsEngine::DetectCollision(size_t indexA, size_t indexB) {
-  // TODO
-    const auto& boxA = m_objects[indexA].boundingVolume;
 
+    const auto& boxA = m_objects[indexA].boundingVolume;
     const auto& boxB = m_objects[indexB].boundingVolume;
 
+    // If they do not intersect, return
     if (!Intersects(boxA, boxB)) {
         return CollisionInfo{};
     }
-
+    // Otherwise, compute collision
     return ComputeBoxBoxCollision(indexA, indexB, boxA,boxB);
 }
 
@@ -162,18 +160,21 @@ CollisionInfo
 PhysicsEngine::ComputeBoxBoxCollision(size_t indexA, size_t indexB,
                                       const bounding_volume_t &boxA,
                                       const bounding_volume_t &boxB) {
-  // TODO
+
     CollisionInfo col;
     const glm::vec3 dist = boxB.center - boxA.center;
     const glm::vec3 overlap = boxA.sizes + boxB.sizes - glm::abs(dist);
+    // Choose smallest overlap
     if (overlap.x <= overlap.y && overlap.x <= overlap.z) {
         float x;
+        // Compute direction
         if (dist.x >= 0) {
             x = 1;
         }
         else {
             x = -1;
         }
+        // Compute normal + penetration
         col.normal = glm::vec3(x, 0.0f, 0.0f);
         col.penetration = overlap.x;
     }
@@ -199,6 +200,7 @@ PhysicsEngine::ComputeBoxBoxCollision(size_t indexA, size_t indexB,
         col.normal =glm::vec3(0.0f, 0.0f, z);
         col.penetration = overlap.z;
     }
+    // Return collision info
     col.indexA = indexA;
     col.indexB = indexB;
     col.isValid = true;
@@ -207,7 +209,8 @@ PhysicsEngine::ComputeBoxBoxCollision(size_t indexA, size_t indexB,
 
 void PhysicsEngine::ResolveCollision(size_t indexA, size_t indexB,
                                      const CollisionInfo &collision) {
-  // TODO
+
+    // Return if collision is invalid
     if (!collision.isValid) {
         return;
     }
@@ -215,12 +218,13 @@ void PhysicsEngine::ResolveCollision(size_t indexA, size_t indexB,
     PhysicsObject& boxA = m_objects[indexA];
     PhysicsObject& boxB = m_objects[indexB];
 
+    // Return if both objects are static
     if (boxA.isStatic && boxB.isStatic) {
         return;
     }
 
+    // Compute inverse of mass
     float invMassA = 0.0f, invMassB = 0.0f;
-
     if (!boxA.isStatic) {
         invMassA = 1 / boxA.mass;
     }
@@ -228,73 +232,65 @@ void PhysicsEngine::ResolveCollision(size_t indexA, size_t indexB,
         invMassB = 1 / boxB.mass;
     }
 
+    // Separate the objects
     float totalInvMass = invMassA + invMassB;
     float separation = collision.penetration / totalInvMass;
     glm::vec3 separationDir = separation * collision.normal;
-
     if (!boxA.isStatic) {
         boxA.position -= separationDir * invMassA;
     }
-
     if (!boxB.isStatic) {
         boxB.position += separationDir * invMassB;
     }
-
+    // Update position
     boxA.UpdateBoundingVolume();
     boxB.UpdateBoundingVolume();
 
+    // Compute relative velocity normal
     glm::vec3 relativeVelocity = boxB.velocity - boxA.velocity;
     float normalComp = glm::dot(relativeVelocity, collision.normal);
 
     if (normalComp > 0.0f) {
         return;
     }
-
+    // Compute impulse vector
     float restitution = std::min(boxA.restitution, boxB.restitution);
-
     float impulse = -(1.0f + restitution) * normalComp / totalInvMass;
-
     glm::vec3 normalImpulse = impulse * collision.normal;
 
+    // Apply impulse
     if (!boxA.isStatic) {
         boxA.ApplyImpulse(-normalImpulse);
     }
-
     if (!boxB.isStatic) {
         boxB.ApplyImpulse(normalImpulse);
     }
 
+    // Friction
     relativeVelocity = boxB.velocity - boxA.velocity;
     glm::vec3 normalCompVec = collision.normal * glm::dot(relativeVelocity, collision.normal);
-
     glm::vec3 tangentComp = relativeVelocity - normalCompVec;
-
     float tangentLen = glm::length(tangentComp);
 
+    // If lateral movement
     if (tangentLen > 0.0001f) {
-
+        // Compute friction impulse
         tangentComp /= tangentLen;
-
         const float friction = (boxA.friction + boxB.friction) / 2;
-
         float frictionImpulse = -tangentLen / totalInvMass;
-
         const float maxFrictionImpulse = friction * impulse;
-
         frictionImpulse = glm::clamp(frictionImpulse, -maxFrictionImpulse, maxFrictionImpulse);
-
         const glm::vec3 tangentImpulse = frictionImpulse * tangentComp;
-
+        // Apply impulse
         if (!boxA.isStatic) {
             boxA.ApplyImpulse(-tangentImpulse);
         }
-
         if (!boxB.isStatic) {
             boxB.ApplyImpulse(tangentImpulse);
         }
     }
 
-
+    // Update position
     boxA.UpdateBoundingVolume();
     boxB.UpdateBoundingVolume();
 

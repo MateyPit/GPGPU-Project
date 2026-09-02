@@ -10,40 +10,38 @@ glm::mat4 PhysicsObject::GetModelMatrix() const {
 }
 
 void PhysicsObject::UpdateBoundingVolume() {
-  // TODO
 	boundingVolume.center = position;
 }
 
 void PhysicsObject::ApplyForce(const glm::vec3 &force) {
-  // TODO
+	// F = m * a
 	if (!isStatic && mass > 0) {
 		acceleration += force / mass;
 	}
 }
 
 void PhysicsObject::ApplyImpulse(const glm::vec3 &impulse) {
-  // TODO
+	// J = m * v
 	if (!isStatic && mass > 0) {
 		velocity += impulse / mass;
 	}
 }
 
 void PhysicsObject::Integrate(float deltaTime) {
-  // TODO
+	// No movement for static objects
 	if (isStatic) {
 		acceleration = glm::vec3(0.0f);
 		velocity = glm::vec3(0.0f);
 		UpdateBoundingVolume();
 		return;
 	}
-
-	// Semi-implicit Euler.
+	// v = a * dt
 	velocity += acceleration * deltaTime;
+	// x = v * dt
 	position += velocity * deltaTime;
-
-	// Acceleration represents forces accumulated for this timestep.
+	// Reset acceleration
 	acceleration = glm::vec3(0.0f);
-
+	// Update position
 	UpdateBoundingVolume();
 }
 } // namespace physics
